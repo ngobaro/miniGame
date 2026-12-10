@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#87ceeb" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Party Animals Web</title>
+  </head>
+  <body>
+    <!-- Nút góc phải: toàn màn hình + menu -->
+    <div id="top-btns" class="hidden">
+      <button id="btn-full" class="icon" title="Toàn màn hình">⛶</button>
+      <button id="btn-menu" class="icon" title="Menu">☰</button>
+    </div>
+
+    <!-- Menu tạm dừng -->
+    <div id="pause" class="screen hidden">
+      <div class="menu-box">
+        <h2>Menu</h2>
+        <button id="pause-resume" class="big green">▶ Tiếp tục</button>
+        <button id="pause-lefty" class="big blue">↔ Đổi bên nút (thuận tay trái)</button>
+        <button id="pause-full" class="big">⛶ Toàn màn hình</button>
+        <button id="pause-leave" class="big red">🚪 Rời phòng</button>
+        <div class="small">Game vẫn chạy khi mở menu.</div>
+      </div>
+    </div>
+
+    <!-- HUD khi chơi -->
+    <div id="hud" class="hidden">
+      <div id="hud-top"><div id="hud-round"></div><div id="hud-timer">0</div></div>
+      <div id="hud-board"></div>
+      <div id="hud-msg"></div>
+    </div>
+    <div id="banner" class="hidden"></div>
+    <div id="results" class="screen hidden"></div>
+
+    <!-- Phòng chờ -->
+    <div id="lobby" class="panel hidden">
+      <div class="lobby-head">
+        <div><div class="small">Mã phòng</div><div id="room-code">----</div></div>
+        <button id="btn-copy" class="mini">📋 Chép</button>
+      </div>
+      <div class="char-row">
+        <button id="lobby-prev" class="mini">◀</button>
+        <div id="lobby-char">🐻 Gấu</div>
+        <button id="lobby-next" class="mini">▶</button>
+      </div>
+      <div id="player-list"></div>
+      <div id="lobby-actions">
+        <button id="btn-start" class="big green">▶ Bắt đầu</button>
+        <div class="row">
+          <button id="btn-addbot" class="mini">🤖 + Bot</button>
+          <button id="btn-rmbot" class="mini">🤖 − Bot</button>
+          <button id="btn-leave" class="mini red">Rời phòng</button>
+        </div>
+      </div>
+      <div id="lobby-hint" class="small"></div>
+    </div>
+
+    <!-- Màn hình đầu: tên + chọn nhân vật + vào phòng -->
+    <div id="menu" class="screen">
+      <div class="menu-box">
+        <h1>🐾 Party Animals</h1>
+        <input id="name" maxlength="14" placeholder="Nhập tên của bạn" autocomplete="off" />
+        <div class="small">Chọn nhân vật</div>
+        <div class="char-row big-row">
+          <button id="char-prev" class="mini">◀</button>
+          <div id="char-label">🐻 Gấu</div>
+          <button id="char-next" class="mini">▶</button>
+        </div>
+        <button id="btn-quick" class="big green">⚡ Chơi nhanh</button>
+        <div class="row">
+          <button id="btn-create" class="big blue">➕ Tạo phòng</button>
+        </div>
+        <div class="row">
+          <input id="code" maxlength="6" placeholder="MÃ PHÒNG" autocomplete="off" />
+          <button id="btn-join" class="big">Vào phòng</button>
+        </div>
+        <div id="menu-msg"></div>
+        <div class="small tip">5 vòng mini-game ngẫu nhiên: bom 💣 đua 🏁 nấm 🍄 sơn 🎨 gạch 🧱 rổ 🏀</div>
+      </div>
+    </div>
+
+    <!-- Điều khiển cảm ứng -->
+    <div id="touch-ui">
+      <div id="stick"><div id="knob"></div></div>
+      <button id="btn-jump" class="btn">NHẢY</button>
+      <button id="btn-action" class="btn">ĐẨY</button>
+      <div id="rotate-hint">Xoay ngang điện thoại để chơi tốt hơn</div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
