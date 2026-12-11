@@ -21,8 +21,10 @@ VITE_SERVER_URL=wss://ten-service.onrender.com
 
 1. **Menu:** nhập tên → chọn nhân vật (🐻🐱🐰🐸🐼🐷) → **Chơi nhanh** / **Tạo phòng** / nhập mã rồi **Vào phòng**.
 2. **Phòng chờ:** chạy quanh cho vui, đổi nhân vật, chủ phòng 👑 thêm/bớt bot và bấm Bắt đầu.
-3. **5 vòng mini-game ngẫu nhiên**, mỗi vòng có giới thiệu → đếm ngược 3-2-1 → chơi có đồng hồ → bảng kết quả vòng.
+3. **5 vòng mini-game ngẫu nhiên (trong 11 game)**, mỗi vòng có giới thiệu → đếm ngược 3-2-1 → chơi có đồng hồ → bảng kết quả vòng.
 4. **Tổng kết** cả trận, người nhiều điểm nhất vô địch, rồi quay lại phòng chờ.
+
+**Đồ họa:** nút ✨ ở menu / menu tạm dừng chuyển Cao ↔ Thấp (Thấp: tắt bóng đổ, giảm độ phân giải; điện thoại mặc định Thấp).
 
 Điểm mỗi vòng theo hạng: 10 · 7 · 5 · 4 · 3 · 2 · 1 …
 
