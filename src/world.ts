@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { SLOT_COLORS } from "./config";
+import { SLOT_COLORS, TILE_COLORS } from "./config";
 import { makeTextSprite } from "./avatars";
 
 const THEMES: Record<string, { top: number; top2: number; side: number; sky: number; water: number }> = {
@@ -9,6 +9,11 @@ const THEMES: Record<string, { top: number; top2: number; side: number; sky: num
   mushroom: { top: 0x5fae4a, top2: 0x56a042, side: 0x6b4a2b, sky: 0xa8e0ff, water: 0x2a7fd4 },
   paint:    { top: 0xf4f4f4, top2: 0xe4e4e4, side: 0x9a9aa8, sky: 0xffe3f1, water: 0x7ab8ff },
   tiles:    { top: 0xffc94d, top2: 0xffb92e, side: 0xb8741a, sky: 0x87ceeb, water: 0x2a7fd4 },
+  hill:     { top: 0x9a6be0, top2: 0x8a5bd0, side: 0x4a2f7a, sky: 0xcfa8ff, water: 0x3b2a8f },
+  meteor:   { top: 0x8a7a6a, top2: 0x7a6a5a, side: 0x3e342b, sky: 0x5a3a3a, water: 0x2a1a1a },
+  tag:      { top: 0xff9eb8, top2: 0xff8aa8, side: 0x9a4a5a, sky: 0xffd1dc, water: 0x2a7fd4 },
+  colors:   { top: 0xffffff, top2: 0xeeeeee, side: 0x666666, sky: 0xbfe6ff, water: 0x2a7fd4 },
+  sweeper:  { top: 0x66d9c9, top2: 0x58c9b9, side: 0x2a6a62, sky: 0x9fe8ff, water: 0x1f6fb0 },
   basket:   { top: 0xc98f4e, top2: 0xbd8444, side: 0x7a4a1e, sky: 0x3a4a7a, water: 0x222a44 },
 };
 
@@ -139,7 +144,7 @@ export class World {
     const W = s.maxX - s.minX, D = s.maxZ - s.minZ;
     const cx = (s.minX + s.maxX) / 2, cz = (s.minZ + s.maxZ) / 2;
 
-    if (s.gameId !== "tiles") {
+    if (s.gameId !== "tiles" && s.gameId !== "colors") {
       const top = new THREE.MeshStandardMaterial({ map: checkerTex(th.top, th.top2, W / 4, D / 4) });
       const side = new THREE.MeshStandardMaterial({ color: th.side });
       const floor = new THREE.Mesh(new THREE.BoxGeometry(W, 1.5, D), [side, side, top, side, side, side]);
@@ -188,8 +193,8 @@ export class World {
     this.tileMode = "";
     if (s.gridW > 0) {
       const n = s.gridW, ts = s.tileSize;
-      if (s.gameId === "tiles") {
-        this.tileMode = "tiles";
+      if (s.gameId === "tiles" || s.gameId === "colors") {
+        this.tileMode = s.gameId;
         for (let i = 0; i < n * n; i++) {
           const m = new THREE.Mesh(
             new THREE.BoxGeometry(ts - 0.08, 0.7, ts - 0.08),
@@ -227,7 +232,11 @@ export class World {
       const v = s.tiles[i] ?? 0;
       const m = this.tileMeshes[i];
       const mt = m.material as THREE.MeshStandardMaterial;
-      if (this.tileMode === "paint") {
+      if (this.tileMode === "colors") {
+        const u = m.userData;
+        if (v > 0) { m.visible = true; m.position.copy(u.base); u.fall = 0; mt.color.setHex(TILE_COLORS[v % 7]); }
+        else { u.fall += dt * 14; m.position.set(u.base.x, u.base.y - u.fall * (1 + u.fall * 0.2), u.base.z); m.visible = m.position.y > -9; }
+      } else if (this.tileMode === "paint") {
         if (v > 0) { m.visible = true; mt.color.setHex(SLOT_COLORS[(v - 1) % 10]); }
         else m.visible = false;
       } else {
@@ -346,6 +355,47 @@ export class World {
         g.add(lab);
         break;
       }
+      case "zone": {
+        const r = e.a;
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 48), new THREE.MeshBasicMaterial({ color: 0xffd633, transparent: true, opacity: 0.35 }));
+        disc.rotation.x = -Math.PI / 2; disc.position.y = 0.04;
+        const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.25, r, 48), new THREE.MeshBasicMaterial({ color: 0xfff08a, side: THREE.DoubleSide }));
+        ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06;
+        const beam = new THREE.Mesh(
+          new THREE.CylinderGeometry(r, r, 7, 32, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+        );
+        beam.position.y = 3.5;
+        const crown = makeTextSprite("👑", "#fff", "none", 128, 128, 90);
+        crown.scale.set(2.2, 2.2, 1); crown.position.y = 5;
+        g.add(disc, ring, beam, crown);
+        break;
+      }
+      case "meteor": {
+        const r = e.a;
+        const warn = new THREE.Mesh(new THREE.CircleGeometry(r, 36), new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.25 }));
+        warn.rotation.x = -Math.PI / 2; warn.position.y = 0.04; warn.name = "warn";
+        const edge = new THREE.Mesh(new THREE.RingGeometry(r - 0.2, r, 36), new THREE.MeshBasicMaterial({ color: 0xff5a2a, side: THREE.DoubleSide }));
+        edge.rotation.x = -Math.PI / 2; edge.position.y = 0.06;
+        const core = new THREE.Mesh(new THREE.CircleGeometry(1.7, 24), new THREE.MeshBasicMaterial({ color: 0xff0000, transparent: true, opacity: 0.35 }));
+        core.rotation.x = -Math.PI / 2; core.position.y = 0.07;
+        const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(1.3, 0), new THREE.MeshStandardMaterial({ color: 0x4a3a35, emissive: 0xff4400, emissiveIntensity: 0.9 }));
+        rock.name = "rock"; rock.castShadow = true;
+        g.add(warn, edge, core, rock);
+        break;
+      }
+      case "sweeper": {
+        const w = e.a * 2;
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.9, 1.0), [
+          m(0xffffff), m(0xffffff), new THREE.MeshStandardMaterial({ map: stripeTex(w / 1.2) }),
+          m(0xffffff), new THREE.MeshStandardMaterial({ map: stripeTex(w / 1.2) }), new THREE.MeshStandardMaterial({ map: stripeTex(w / 1.2) }),
+        ]);
+        bar.position.y = 0.45; bar.castShadow = true;
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.2, 1.2, 20), m(0x333333));
+        hub.position.y = 0.6;
+        g.add(bar, hub);
+        break;
+      }
       case "hoop": {
         const a = e.a; // hướng nhìn vào sân
         const rim = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.07, 8, 28), m(0xff6a00));
@@ -385,6 +435,27 @@ export class World {
         break;
       }
       case "bar": o.position.set(e.x, 0, e.z); break;
+      case "zone": {
+        o.position.set(e.x, 0, e.z);
+        const k = 1 + Math.sin(time * 4) * 0.03;
+        o.scale.set(k, 1, k);
+        break;
+      }
+      case "meteor": {
+        o.position.set(e.x, 0, e.z);
+        const total = e.owner || 1;
+        const f = Math.max(0, Math.min(1, e.b / total)); // 1 -> vừa xuất hiện, 0 -> chạm đất
+        const rock = o.getObjectByName("rock");
+        if (rock) { rock.position.y = 1.3 + f * f * 22; rock.rotation.x += 0.1; rock.rotation.y += 0.07; }
+        const warn = o.getObjectByName("warn") as THREE.Mesh | undefined;
+        if (warn) (warn.material as THREE.MeshBasicMaterial).opacity = 0.2 + (1 - f) * 0.35 + Math.sin(time * 18) * 0.05;
+        break;
+      }
+      case "sweeper": {
+        o.position.set(0, 0, 0);
+        o.rotation.y = -e.b;
+        break;
+      }
       case "boost": {
         o.position.set(e.x, 0, e.z);
         o.children.forEach((c) => { if (c.name === "arrow") c.visible = Math.sin(time * 8 + c.position.z * 3) > -0.2; });
@@ -433,7 +504,7 @@ export class World {
       const f = this.fx[i];
       f.life -= dt;
       const k = 1 - f.life / f.max;
-      if (f.kind === "boom") { f.obj.scale.setScalar(1 + k * 5); }
+      if (f.kind === "boom") { f.obj.scale.setScalar(1 + k * 3.6); }
       else if (f.kind === "splash") { f.obj.scale.setScalar(1 + k * 8); }
       else if (f.kind === "hit") { f.obj.scale.setScalar(1 + k * 3.5); f.obj.quaternion.copy(this.camera.quaternion); }
       else { f.obj.position.y += dt * 2.5; }
@@ -516,6 +587,21 @@ export class World {
     if (px) this.camera.setViewOffset(innerWidth, innerHeight, -px, 0, innerWidth, innerHeight);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
+  }
+
+  quality: "high" | "low" = "high";
+  /** Cao: bóng đổ + độ phân giải gốc. Thấp: tắt bóng, giảm độ phân giải (máy yếu) */
+  setQuality(q: "high" | "low") {
+    this.quality = q;
+    const hi = q === "high";
+    this.renderer.setPixelRatio(hi ? Math.min(devicePixelRatio, 2) : 1);
+    this.renderer.shadowMap.enabled = hi;
+    this.sun.castShadow = hi;
+    this.scene.traverse((o: any) => {
+      const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      mats.forEach((m: any) => (m.needsUpdate = true));
+    });
+    this.renderer.setSize(innerWidth, innerHeight);
   }
 
   render() { this.renderer.render(this.scene, this.camera); }

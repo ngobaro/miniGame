@@ -57,6 +57,7 @@ export interface Avatar {
   bomb: THREE.Group;
   bombLabel: THREE.Sprite;
   bombValue: number;
+  devil: THREE.Group;
   last: THREE.Vector3;
   phase: number;
   punch: number;
@@ -205,12 +206,34 @@ export function createAvatar(charId: number, slot: number, name: string, isSelf:
   bomb.add(bombLabel);
   group.add(bomb);
 
+  // sừng quỷ (game Đuổi bắt)
+  const devil = new THREE.Group();
+  for (const sx of [-1, 1]) {
+    const horn = new THREE.Mesh(
+      new THREE.ConeGeometry(0.2, 0.7, 8),
+      new THREE.MeshStandardMaterial({ color: 0xff2a2a, emissive: 0xaa0000 })
+    );
+    horn.position.set(sx * 0.42, 0, 0);
+    horn.rotation.z = -sx * 0.35;
+    devil.add(horn);
+  }
+  const glow = new THREE.Mesh(
+    new THREE.TorusGeometry(1.0, 0.07, 8, 28),
+    new THREE.MeshBasicMaterial({ color: 0xff3030 })
+  );
+  glow.rotation.x = Math.PI / 2;
+  glow.position.y = -3.0;
+  devil.add(glow);
+  devil.position.set(0, 3.25, 0);
+  devil.visible = false;
+  group.add(devil);
+
   group.traverse((o) => {
     if ((o as THREE.Mesh).isMesh && o !== ring) o.castShadow = true;
   });
 
   return {
-    group, rig, legL, legR, armL, armR, ball, bomb, bombLabel, bombValue: -1,
+    group, rig, legL, legR, armL, armR, ball, bomb, bombLabel, bombValue: -1, devil,
     last: new THREE.Vector3(), phase: 0, punch: 0, charId, slot, name,
   };
 }
@@ -251,6 +274,8 @@ export function animateAvatar(a: Avatar, p: any, dt: number, aux: number, time: 
   a.rig.position.y = -1 + Math.abs(Math.sin(a.phase)) * 0.08 * move;
   a.rig.scale.set(1.35, air ? 1.5 : 1.35, 1.35);
 
+  a.devil.visible = p.carrying === 3;
+  if (a.devil.visible) a.devil.scale.setScalar(1 + Math.sin(time * 10) * 0.08);
   a.ball.visible = hasBall;
   a.bomb.visible = hasBomb;
   if (hasBomb) {

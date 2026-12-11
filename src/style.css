@@ -160,3 +160,6 @@ button.icon { width: 42px; height: 42px; padding: 0; font-size: 20px; border-rad
 /* thuận tay trái: đổi bên joystick và nút */
 body.lefty #btn-action { right: auto; left: calc(24px + env(safe-area-inset-left)); }
 body.lefty #btn-jump { right: auto; left: calc(124px + env(safe-area-inset-left)); }
+
+.sw { display: inline-block; width: 18px; height: 18px; border-radius: 5px; border: 2px solid #fff; vertical-align: -3px; margin-right: 4px; }
+#hud-msg b { color: #ffe45e; }

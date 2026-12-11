@@ -26,8 +26,23 @@ export const GAMES: Record<string, { title: string; icon: string; rules: string;
               rules: "Chạy qua ô gạch để sơn màu của bạn, sơn đè được cả ô của đối thủ. Nhiều ô nhất thắng!" },
   tiles:    { title: "Sàn gạch rớt", icon: "🧱", action: "ĐẨY",
               rules: "Gạch vỡ sau khi bạn dẫm lên và vỡ ngẫu nhiên! Đứng vững đến cuối, đẩy đối thủ rơi xuống nước." },
+  hill:     { title: "Chiếm đồi", icon: "👑", action: "ĐẨY",
+              rules: "Đứng trong vòng sáng vàng để ghi điểm. Đông người thì điểm chia nhỏ, vòng sáng di chuyển liên tục. Đẩy đối thủ ra ngoài và đừng để bị văng xuống nước!" },
+  meteor:   { title: "Mưa thiên thạch", icon: "☄️", action: "ĐẨY",
+              rules: "Né các vòng đỏ trên sàn! Trúng tâm là bị loại, sóng xung kích hất bạn văng ra mép. Người sống sót cuối cùng thắng." },
+  tag:      { title: "Đuổi bắt", icon: "😈", action: "ĐẨY",
+              rules: "Người có sừng quỷ 😈 phải chạm người khác để truyền quỷ đi. Mỗi giây chạy tự do được 1 điểm. Quỷ chạy nhanh hơn một chút!" },
+  colors:   { title: "Đổi màu sàn", icon: "🟦", action: "ĐẨY",
+              rules: "Một màu được báo trên màn hình. Chạy tới ô đúng màu trước khi các ô màu khác biến mất! Càng về sau càng ít thời gian." },
+  sweeper:  { title: "Thanh quét khổng lồ", icon: "🌀", action: "ĐẨY",
+              rules: "Thanh quét xoay ngày càng nhanh! Nhảy qua nó, nếu trúng sẽ bị hất văng ra mép sàn." },
   basket:   { title: "Ném bóng rổ", icon: "🏀", action: "NÉM",
               rules: "Nhặt bóng, quay mặt về phía rổ rồi bấm NÉM. Gần được 2 điểm, xa (≥7m) được 3 điểm. Đẩy người cầm bóng để cướp bóng!" },
 };
 
 export const POINTS_TEXT = "Điểm vòng: 🥇10 🥈7 🥉5 …";
+
+/** Màu ô cho game Đổi màu sàn (giá trị ô 1..6) */
+export const TILE_COLORS = [0x000000, 0xff4d4d, 0x4da6ff, 0x4dd964, 0xffd633, 0xb366ff, 0xff944d];
+export const TILE_COLOR_NAMES = ["", "ĐỎ", "XANH DƯƠNG", "XANH LÁ", "VÀNG", "TÍM", "CAM"];
+export const tileCss = (v: number) => "#" + TILE_COLORS[v % 7].toString(16).padStart(6, "0");

@@ -4,7 +4,7 @@ import { Client, Room } from "colyseus.js";
 import { World } from "./world";
 import { Avatar, animateAvatar, createAvatar } from "./avatars";
 import { isTouch, readAxis, setActionLabel, setTouchControlsVisible, takeActions, toggleLefty } from "./input";
-import { CHARS, GAMES, slotCss } from "./config";
+import { CHARS, GAMES, TILE_COLOR_NAMES, slotCss, tileCss } from "./config";
 
 const SERVER_URL: string =
   import.meta.env.VITE_SERVER_URL || `ws://${location.hostname || "localhost"}:2567`;
@@ -20,6 +20,24 @@ let charId = 0;
 const avatars = new Map<string, Avatar>();
 let roundData: any = null;
 let finalData: any = null;
+
+// ====================================================================== chất lượng đồ họa
+function applyQuality(q: "high" | "low") {
+  world.setQuality(q);
+  const label = q === "high" ? "✨ Đồ họa: Cao" : "✨ Đồ họa: Thấp (mượt hơn)";
+  $("btn-quality").textContent = label;
+  $("pause-quality").textContent = label;
+  try { localStorage.setItem("pa_quality", q); } catch { /* bỏ qua */ }
+}
+const toggleQuality = () => applyQuality(world.quality === "high" ? "low" : "high");
+$("btn-quality").onclick = toggleQuality;
+$("pause-quality").onclick = toggleQuality;
+{
+  let saved: string | null = null;
+  try { saved = localStorage.getItem("pa_quality"); } catch { /* bỏ qua */ }
+  // điện thoại mặc định "Thấp" cho mượt, máy tính mặc định "Cao"
+  applyQuality(saved === "high" || saved === "low" ? saved : isTouch ? "low" : "high");
+}
 
 // ====================================================================== lưu tên/nhân vật
 const store = {
@@ -355,9 +373,11 @@ function updateBoard(s: any) {
   let finishZ = s.minZ;
   s.entities.forEach((e: any) => { if (e.kind === "finish") finishZ = e.z; });
 
+  const ELIM = ["tiles", "meteor", "colors", "sweeper"];
   const val = (p: any): string => {
     if (gid === "bomb") return !p.isAlive ? "☠" : p.carrying === 1 ? "💣" : "❤";
-    if (gid === "tiles") return p.isAlive ? "❤" : "☠";
+    if (ELIM.includes(gid)) return p.isAlive ? "❤" : "☠";
+    if (gid === "tag") return p.carrying === 3 ? "😈" : String(p.score);
     if (gid === "race") {
       if (p.finished) return `#${p.score}`;
       const pr = Math.max(0, Math.min(100, ((s.maxZ - p.z) / (s.maxZ - finishZ)) * 100));
@@ -366,7 +386,8 @@ function updateBoard(s: any) {
     return String(p.score);
   };
   const sortKey = (p: any): number => {
-    if (gid === "bomb" || gid === "tiles") return (p.isAlive ? 1000 : 0) + (p.carrying === 1 ? -1 : 0);
+    if (gid === "bomb" || ELIM.includes(gid)) return (p.isAlive ? 1000 : 0) + (p.carrying === 1 ? -1 : 0);
+    if (gid === "tag") return p.score + (p.carrying === 3 ? -1000 : 0);
     if (gid === "race") return p.finished ? 10000 - p.score : -p.z;
     return p.score;
   };
@@ -386,8 +407,18 @@ function updateHint(s: any, me: any) {
     else if (s.gameId === "bomb" && me.carrying === 1) t = "💣 Bạn đang cầm bom! Chạm vào người khác để chuyền đi!";
     else if (s.gameId === "basket" && me.carrying === 2) t = "🏀 Quay mặt về phía rổ rồi bấm NÉM (J / Enter)";
     else if (s.gameId === "race" && me.finished) t = `🏁 Bạn về đích hạng ${me.score}!`;
+    else if (s.gameId === "tag") t = me.carrying === 3 ? "😈 Bạn là QUỶ! Chạm người khác để truyền quỷ đi!" : "🏃 Chạy trốn con quỷ 😈!";
+    else if (s.gameId === "hill") t = "👑 Đứng trong vòng sáng để ghi điểm — đẩy người khác ra!";
+    else if (s.gameId === "meteor") t = "☄️ Né các vòng đỏ — đứng giữa vòng là bị loại!";
+    else if (s.gameId === "sweeper") t = "🌀 Nhảy qua thanh quét!";
+    else if (s.gameId === "colors") {
+      const v = s.aux;
+      t = s.aux2 > 0
+        ? `<span class="sw" style="background:${tileCss(v)}"></span> Chạy tới ô màu <b>${TILE_COLOR_NAMES[v]}</b>! ${s.aux2.toFixed(1)}s`
+        : "💨 Đứng vững nào…";
+    }
   }
-  setText("hud-msg", t);
+  setHtml("hud-msg", t);
 }
 
 function row(r: any, pointsCol: boolean, scoreText: string) {
