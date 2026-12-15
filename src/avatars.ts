@@ -10,6 +10,8 @@ const SPEC: Record<Kind, { body: number; belly: number; limb: number }> = {
   frog:   { body: 0x4fc04f, belly: 0xd8f5a0, limb: 0x4fc04f },
   panda:  { body: 0xf5f5f5, belly: 0xffffff, limb: 0x2a2a2a },
   pig:    { body: 0xffa6c1, belly: 0xffc9d8, limb: 0xffa6c1 },
+  owl:    { body: 0x8a5a3a, belly: 0xf3e2c0, limb: 0x8a5a3a },
+  cactus: { body: 0x56b870, belly: 0x9be3ae, limb: 0x56b870 },
 };
 
 const mat = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 });
@@ -58,6 +60,7 @@ export interface Avatar {
   bombLabel: THREE.Sprite;
   bombValue: number;
   devil: THREE.Group;
+  label: THREE.Sprite | null;
   last: THREE.Vector3;
   phase: number;
   punch: number;
@@ -79,10 +82,18 @@ export function createAvatar(charId: number, slot: number, name: string, isSelf:
 
   rig.add(sphere(0.5, body, 0, 0.95, 0, 1, 1.05, 0.9));
   rig.add(sphere(0.36, belly, 0, 0.9, 0.22, 1, 1.05, 0.7));
-  rig.add(sphere(0.46, body, 0, 1.68, 0));
+  rig.add(kind === "owl" ? sphere(0.46, body, 0, 1.66, 0, 1.12, 0.95, 1) : sphere(0.46, body, 0, 1.68, 0));
 
   // mõm
-  if (kind === "pig") {
+  if (kind === "owl") {
+    rig.add(sphere(0.4, belly, 0, 1.7, 0.3, 1.3, 1.15, 0.4)); // mặt cú
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 6), mat(0xffa21a));
+    beak.position.set(0, 1.58, 0.52);
+    beak.rotation.x = Math.PI / 2;
+    rig.add(beak);
+  } else if (kind === "cactus") {
+    rig.add(sphere(0.045, 0x2a2a2a, 0, 1.55, 0.44, 4, 0.8, 0.8)); // miệng cười
+  } else if (kind === "pig") {
     rig.add(sphere(0.2, 0xff86a6, 0, 1.55, 0.46, 1.4, 1, 0.8));
     for (const sx of [-1, 1]) rig.add(sphere(0.035, dark, sx * 0.07, 1.55, 0.6));
   } else {
@@ -91,7 +102,13 @@ export function createAvatar(charId: number, slot: number, name: string, isSelf:
   }
 
   // mắt
-  if (kind === "frog") {
+  if (kind === "owl") {
+    for (const sx of [-1, 1]) {
+      rig.add(sphere(0.17, 0xffffff, sx * 0.19, 1.78, 0.4));
+      rig.add(sphere(0.085, 0xffb020, sx * 0.19, 1.78, 0.52, 1, 1, 0.5));
+      rig.add(sphere(0.05, dark, sx * 0.19, 1.78, 0.56));
+    }
+  } else if (kind === "frog") {
     for (const sx of [-1, 1]) {
       rig.add(sphere(0.17, 0xffffff, sx * 0.25, 2.05, 0.18));
       rig.add(sphere(0.08, dark, sx * 0.25, 2.06, 0.31));
@@ -140,6 +157,38 @@ export function createAvatar(charId: number, slot: number, name: string, isSelf:
     rig.add(sphere(0.1, 0xff86a6, 0, 0.75, -0.48));
   }
 
+  if (kind === "owl") {
+    for (const sx of [-1, 1]) {
+      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.4, 5), mat(body));
+      tuft.position.set(sx * 0.33, 2.14, 0);
+      tuft.rotation.z = -sx * 0.45;
+      rig.add(tuft);
+    }
+    for (let i = 0; i < 3; i++) rig.add(sphere(0.05, 0xc99a6a, (i - 1) * 0.17, 1.0 - (i % 2) * 0.1, 0.4, 1.4, 0.8, 0.5)); // lông ngực
+  }
+  if (kind === "cactus") {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.46, 0.4, 16), mat(0xc9733a));
+    pot.position.y = 0.45;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.06, 6, 18), mat(0xb9632a));
+    rim.rotation.x = Math.PI / 2; rim.position.y = 0.66;
+    rig.add(pot, rim);
+    for (const a of [-0.8, -0.27, 0.27, 0.8]) rig.add(sphere(0.05, 0x3e9a58, Math.sin(a) * 0.5, 1.0, Math.cos(a) * 0.45, 0.5, 8, 0.4)); // gân
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2, y = 0.9 + (i % 4) * 0.28;
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.12, 4), mat(0xffffff));
+      const r = y > 1.5 ? 0.43 : 0.5;
+      sp.position.set(Math.sin(a) * r, y, Math.cos(a) * r);
+      sp.lookAt(Math.sin(a) * 2, y, Math.cos(a) * 2);
+      sp.rotateX(Math.PI / 2);
+      rig.add(sp);
+    }
+    for (let i = 0; i < 5; i++) {   // hoa trên đầu
+      const a = (i / 5) * Math.PI * 2;
+      rig.add(sphere(0.1, 0xff7aa8, Math.cos(a) * 0.14, 2.15, Math.sin(a) * 0.14, 1, 0.7, 1));
+    }
+    rig.add(sphere(0.08, 0xffe45e, 0, 2.2, 0));
+  }
+
   // chân
   const mkLeg = (sx: number) => {
     const g = new THREE.Group();
@@ -175,11 +224,17 @@ export function createAvatar(charId: number, slot: number, name: string, isSelf:
   group.add(ring);
 
   // tên
+  let labelSprite: THREE.Sprite | null = null;
   if (name) {
-    const label = makeTextSprite(name, isSelf ? "#ffe45e" : "#ffffff");
+    const label = makeTextSprite(
+      name,
+      isSelf ? "#5a3600" : "#2b2438",
+      isSelf ? "rgba(255,226,94,0.96)" : "rgba(255,255,255,0.93)"
+    );
     label.scale.set(3.6, 0.9, 1);
     label.position.set(0, 2.45, 0);
     group.add(label);
+    labelSprite = label;
   }
 
   // bóng đang cầm
@@ -233,7 +288,7 @@ export function createAvatar(charId: number, slot: number, name: string, isSelf:
   });
 
   return {
-    group, rig, legL, legR, armL, armR, ball, bomb, bombLabel, bombValue: -1, devil,
+    group, rig, legL, legR, armL, armR, ball, bomb, bombLabel, bombValue: -1, devil, label: labelSprite,
     last: new THREE.Vector3(), phase: 0, punch: 0, charId, slot, name,
   };
 }

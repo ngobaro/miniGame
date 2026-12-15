@@ -3,7 +3,7 @@ import { SLOT_COLORS, TILE_COLORS } from "./config";
 import { makeTextSprite } from "./avatars";
 
 const THEMES: Record<string, { top: number; top2: number; side: number; sky: number; water: number }> = {
-  lobby:    { top: 0x7ec850, top2: 0x72bb48, side: 0x8b5a2b, sky: 0x87ceeb, water: 0x2a7fd4 },
+  lobby:    { top: 0xf3d28a, top2: 0xe9c274, side: 0x8b5a2b, sky: 0xffc98a, water: 0x2a7fd4 },
   bomb:     { top: 0x7b8294, top2: 0x6d7486, side: 0x3b3f48, sky: 0x586079, water: 0x1d2433 },
   race:     { top: 0xd8c288, top2: 0xcdb87c, side: 0x7a6a40, sky: 0x9fd8ff, water: 0x2a7fd4 },
   mushroom: { top: 0x5fae4a, top2: 0x56a042, side: 0x6b4a2b, sky: 0xa8e0ff, water: 0x2a7fd4 },
@@ -45,6 +45,31 @@ function stripeTex(reps: number) {
   return t;
 }
 
+function rng(seed: number) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Bầu trời hoàng hôn dạng gradient */
+function skyTexture() {
+  const cv = document.createElement("canvas");
+  cv.width = 4; cv.height = 256;
+  const ctx = cv.getContext("2d")!;
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, "#ff8a5c");
+  g.addColorStop(0.45, "#ffc27a");
+  g.addColorStop(0.8, "#ffe6b0");
+  g.addColorStop(1, "#fff3d6");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 interface Fx { obj: THREE.Object3D; life: number; max: number; kind: string }
 
 export class World {
@@ -66,6 +91,10 @@ export class World {
   private camLook = new THREE.Vector3();
   private bounds = { minX: -10, maxX: 10, minZ: -7, maxZ: 7 };
   private menuMode = false;
+  private ambient!: THREE.AmbientLight;
+  private scenery!: THREE.Group;
+  private sceneryGround!: THREE.Mesh;
+  private skyTex = skyTexture();
 
   constructor() {
     const r = this.renderer;
@@ -77,7 +106,8 @@ export class World {
 
     this.scene.background = new THREE.Color(THEMES.lobby.sky);
     this.scene.fog = new THREE.Fog(THEMES.lobby.sky, 120, 320);
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+    this.ambient = new THREE.AmbientLight(0xffffff, 0.75);
+    this.scene.add(this.ambient);
 
     this.sun = new THREE.DirectionalLight(0xffffff, 0.9);
     this.sun.castShadow = true;
@@ -94,6 +124,9 @@ export class World {
     this.water.position.y = -8;
     this.scene.add(this.water);
     this.scene.add(this.arena);
+    this.scenery = this.buildScenery();
+    this.scenery.visible = false;
+    this.scene.add(this.scenery);
 
     addEventListener("resize", () => this.resize());
     this.resize();
@@ -108,14 +141,112 @@ export class World {
 
   // ---------------------------------------------------------------- arena
 
+  /** Cảnh ngoài trời hoàng hôn: mặt đất, cây mùa thu, đá, hoa, mặt trời, đồi xa */
+  private buildScenery() {
+    const g = new THREE.Group();
+    const rand = rng(11);
+
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(95, 56), new THREE.MeshStandardMaterial({ color: 0xe0ac4c }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    g.add(ground);
+    this.sceneryGround = ground;
+
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3();
+    const place = (mesh: THREE.InstancedMesh, i: number, x: number, y: number, z: number, sx: number, sy = sx, sz = sx, ry = 0) => {
+      q.setFromEuler(new THREE.Euler(0, ry, 0));
+      m4.compose(pos.set(x, y, z), q, sc.set(sx, sy, sz));
+      mesh.setMatrixAt(i, m4);
+    };
+
+    const spots: { x: number; z: number; s: number }[] = [];
+    for (let i = 0; i < 70 && spots.length < 44; i++) {
+      const a = rand() * Math.PI * 2, r = 17 + rand() * 42;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (z > -1) continue;
+      spots.push({ x, z, s: 0.8 + rand() * 0.9 });
+    }
+    const n = spots.length;
+    const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.35, 0.5, 2.2, 8), new THREE.MeshStandardMaterial({ color: 0x6b3f22 }), n);
+    const cones1 = new THREE.InstancedMesh(new THREE.ConeGeometry(2.4, 3.6, 9), new THREE.MeshStandardMaterial({ color: 0xffffff }), n);
+    const cones2 = new THREE.InstancedMesh(new THREE.ConeGeometry(1.8, 3.0, 9), new THREE.MeshStandardMaterial({ color: 0xffffff }), n);
+    const palette = [0xe8742c, 0xd9482c, 0xf2b630, 0xc9622c, 0x9aa83a].map((c) => new THREE.Color(c));
+    spots.forEach((t, i) => {
+      place(trunks, i, t.x, 1.1 * t.s, t.z, t.s);
+      place(cones1, i, t.x, 3.9 * t.s, t.z, t.s);
+      place(cones2, i, t.x, 5.7 * t.s, t.z, t.s);
+      const c = palette[Math.floor(rand() * palette.length)];
+      cones1.setColorAt(i, c);
+      cones2.setColorAt(i, c.clone().offsetHSL(0.01, 0, 0.06));
+    });
+    for (const m of [trunks, cones1, cones2]) { m.castShadow = true; g.add(m); }
+
+    const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0x9a7a5a, flatShading: true }), 22);
+    for (let i = 0; i < 22; i++) {
+      const a = rand() * Math.PI * 2, r = 14 + rand() * 40, k = 0.6 + rand() * 1.6;
+      place(rocks, i, Math.cos(a) * r, 0.3 * k, -Math.abs(Math.sin(a) * r) - 4, k, k * 0.7, k, rand() * 6);
+    }
+    rocks.castShadow = true;
+    g.add(rocks);
+
+    const flowers = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff }), 120);
+    const fcol = [0xff7aa8, 0xffffff, 0xffe45e, 0xff944d].map((c) => new THREE.Color(c));
+    for (let i = 0; i < 120; i++) {
+      const a = rand() * Math.PI * 2, r = 12 + rand() * 38;
+      place(flowers, i, Math.cos(a) * r, 0.12, Math.sin(a) * r > 6 ? -Math.sin(a) * r : Math.sin(a) * r, 0.8 + rand() * 0.6);
+      flowers.setColorAt(i, fcol[Math.floor(rand() * fcol.length)]);
+    }
+    g.add(flowers);
+
+    // đồi xa + mặt trời
+    const hillMat = [0xc9743a, 0xb8602e, 0xd98a44].map((c) => new THREE.MeshStandardMaterial({ color: c, flatShading: true }));
+    [[-60, 24], [-20, 30], [35, 26], [75, 22]].forEach(([x, r], i) => {
+      const h = new THREE.Mesh(new THREE.ConeGeometry(r, r * 0.8, 6), hillMat[i % 3]);
+      h.position.set(x, r * 0.35, -92 - (i % 2) * 8);
+      g.add(h);
+    });
+    const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(12, 32), new THREE.MeshBasicMaterial({ color: 0xfff1c0, fog: false }));
+    sunDisc.position.set(-22, 34, -120);
+    const halo = new THREE.Mesh(new THREE.CircleGeometry(26, 32), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.35, fog: false }));
+    halo.position.set(-22, 34, -121);
+    g.add(halo, sunDisc);
+    return g;
+  }
+
+  /** Ánh sáng ấm (phòng chờ / menu) hay trung tính (khi chơi) */
+  private setMood(warm: boolean, sky: number) {
+    this.ambient.color.set(warm ? 0xffe6c8 : 0xffffff);
+    this.ambient.intensity = warm ? 0.85 : 0.75;
+    this.sun.color.set(warm ? 0xffd49a : 0xffffff);
+    this.sun.intensity = warm ? 1.05 : 0.9;
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.set(warm ? 0xf7c98a : sky);
+    fog.near = warm ? 45 : 120;
+    fog.far = warm ? 170 : 320;
+    this.scene.background = warm ? this.skyTex : new THREE.Color(sky);
+  }
+
   setMenuMode(on: boolean) {
     this.menuMode = on;
     this.arena.visible = !on;
-    this.water.visible = !on;
+    this.water.visible = false;
     if (on) {
-      this.scene.background = new THREE.Color(0x9bd4ff);
-      this.camera.position.set(0, 1.9, 6.2);
-      this.camera.lookAt(0, 1.1, 0);
+      this.setMood(true, 0xffc98a);
+      this.scenery.visible = true;
+      this.scenery.position.y = 0;
+      this.camera.fov = 46;
+      this.camera.position.set(0, 4.2, 15.5);
+      this.camera.lookAt(0, 1.5, 0);
+      this.camera.updateProjectionMatrix();
+      this.sun.position.set(10, 22, 12);
+      this.sun.target.position.set(0, 0, 0);
+      const sc = this.sun.shadow.camera;
+      sc.left = -16; sc.right = 16; sc.top = 16; sc.bottom = -16;
+      sc.updateProjectionMatrix();
+    } else {
+      this.camera.fov = 60;
+      this.camera.updateProjectionMatrix();
+      this.arenaKey = ""; // buộc dựng lại sàn + ánh sáng đúng chế độ
     }
   }
 
@@ -137,8 +268,11 @@ export class World {
     this.ents.clear();
 
     const th = THEMES[s.gameId] ?? THEMES.lobby;
-    this.scene.background = new THREE.Color(th.sky);
-    (this.scene.fog as THREE.Fog).color.set(th.sky);
+    const lobby = s.gameId === "lobby";
+    this.setMood(lobby, th.sky);
+    this.scenery.visible = lobby;
+    this.scenery.position.y = -1.5;
+    this.water.visible = !lobby;
     (this.water.material as THREE.MeshStandardMaterial).color.set(th.water);
 
     const W = s.maxX - s.minX, D = s.maxZ - s.minZ;
@@ -527,6 +661,8 @@ export class World {
   private computeFit() {
     const b = this.bounds;
     const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
+    // khi hình bị dịch sang phải (nhường chỗ cho panel) thì giới hạn bên phải hẹp lại
+    const xLimit = this.shift ? Math.max(0.45, 1 - (2 * (this.shift + 18)) / innerWidth) : 0.94;
     const cam = new THREE.PerspectiveCamera(60, this.camera.aspect, 0.1, 600);
     const pts: THREE.Vector3[] = [];
     for (const x of [b.minX, b.maxX]) for (const z of [b.minZ, b.maxZ]) for (const y of [0, 3]) pts.push(new THREE.Vector3(x, y, z));
@@ -536,7 +672,7 @@ export class World {
       cam.position.set(cx, 0, cz).addScaledVector(World.DIR, mid);
       cam.lookAt(cx, 0, cz);
       cam.updateMatrixWorld(); cam.updateProjectionMatrix();
-      const ok = pts.every((p) => { const v = p.clone().project(cam); return Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.88; });
+      const ok = pts.every((p) => { const v = p.clone().project(cam); return Math.abs(v.x) < xLimit && Math.abs(v.y) < 0.88; });
       if (ok) hi = mid; else lo = mid;
     }
     this.fit = { dist: hi, cx, cz };
@@ -580,11 +716,15 @@ export class World {
   }
 
   private shift = 0;
-  /** Dịch hình sang phải (px) để không bị panel phòng chờ che */
-  setViewShift(px: number) {
-    if (px === this.shift) return;
+  private shiftY = 0;
+  /** Dịch hình sang phải px (nhường chỗ cho panel) và/hoặc lên trên py (màn hình dọc) */
+  setViewShift(px: number, py = 0) {
+    if (px === this.shift && py === this.shiftY) return;
     this.shift = px;
-    if (px) this.camera.setViewOffset(innerWidth, innerHeight, -px, 0, innerWidth, innerHeight);
+    this.shiftY = py;
+    this.computeFit();
+    this.snapCamera();
+    if (px || py) this.camera.setViewOffset(innerWidth, innerHeight, -px, py, innerWidth, innerHeight);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }

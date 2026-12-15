@@ -4,7 +4,7 @@ import { Client, Room } from "colyseus.js";
 import { World } from "./world";
 import { Avatar, animateAvatar, createAvatar } from "./avatars";
 import { isTouch, readAxis, setActionLabel, setTouchControlsVisible, takeActions, toggleLefty } from "./input";
-import { CHARS, GAMES, TILE_COLOR_NAMES, slotCss, tileCss } from "./config";
+import { CHARS, GAMES, GAME_ORDER, ROUND_OPTIONS, TILE_COLOR_NAMES, slotCss, tileCss } from "./config";
 
 const SERVER_URL: string =
   import.meta.env.VITE_SERVER_URL || `ws://${location.hostname || "localhost"}:2567`;
@@ -47,34 +47,45 @@ const store = {
 $<HTMLInputElement>("name").value = store.get("pa_name") || "";
 charId = Math.min(CHARS.length - 1, Math.max(0, Number(store.get("pa_char")) || 0));
 
-// ====================================================================== MENU
-let menuAvatar: Avatar | null = null;
-const pedestal = new THREE.Mesh(
-  new THREE.CylinderGeometry(1.6, 1.8, 0.3, 32),
-  new THREE.MeshStandardMaterial({ color: 0xffffff })
-);
-pedestal.position.y = -0.15;
-pedestal.receiveShadow = true;
+// ====================================================================== MENU (cả nhóm nhân vật đứng chờ)
+interface Show { a: Avatar; pos: THREE.Vector3; scale: number; }
+const showcase: Show[] = CHARS.map((c) => {
+  const a = createAvatar(c.id, c.id, c.name, false);
+  a.group.visible = false;
+  if (a.label) { a.label.scale.set(2.5, 0.62, 1); a.label.position.y = 2.75; } // bảng tên nhỏ gọn như trong ảnh
+  world.scene.add(a.group);
+  return { a, pos: new THREE.Vector3(), scale: 1 };
+});
+
+/** Nhân vật đang chọn đứng giữa-phía trước (to hơn), những bạn còn lại đứng vòng cung phía sau */
+function layoutShowcase(snap = false) {
+  const others = showcase.filter((s) => s.a.charId !== charId);
+  // chừa khoảng trống ngay sau nhân vật đang chọn để không bị che
+  const narrow = innerWidth <= 700;
+  const k = narrow ? 0.5 : 1;
+  const xs = [-8.4, -6.6, -4.8, -3.1, 3.3, 5.3, 7.4].map((x) => x * k);
+  showcase.forEach((s) => {
+    if (s.a.charId === charId) { s.pos.set(0, 1, 3.4); s.scale = narrow ? 1.15 : 1.35; return; }
+    const i = others.indexOf(s);
+    const x = xs[i] ?? 0;
+    s.pos.set(x, 1, -1.8 + Math.abs(x) * 0.07);
+    s.scale = 1;
+  });
+  if (snap) showcase.forEach((s) => { s.a.group.position.copy(s.pos); s.a.group.scale.setScalar(s.scale); });
+}
+function setShowcaseVisible(on: boolean) { showcase.forEach((s) => (s.a.group.visible = on)); }
 
 function showMenuAvatar() {
-  if (menuAvatar) world.scene.remove(menuAvatar.group);
-  menuAvatar = createAvatar(charId, 0, "", false);
-  menuAvatar.group.position.set(0, 1, 0);
-  menuAvatar.group.rotation.y = 0.5;
-  world.scene.add(menuAvatar.group);
-  if (!pedestal.parent) world.scene.add(pedestal);
   const c = CHARS[charId];
   $("char-label").textContent = `${c.emoji} ${c.name}`;
   store.set("pa_char", String(charId));
-}
-function hideMenuAvatar() {
-  if (menuAvatar) world.scene.remove(menuAvatar.group);
-  menuAvatar = null;
-  world.scene.remove(pedestal);
+  layoutShowcase();
 }
 function openMenu(message = "") {
   $("menu").classList.remove("hidden");
   world.setMenuMode(true);
+  setShowcaseVisible(true);
+  layoutShowcase(true);
   showMenuAvatar();
   setMenuMsg(message);
   setButtons(true);
@@ -87,19 +98,88 @@ function setButtons(on: boolean) {
 $("char-prev").onclick = () => { charId = (charId + CHARS.length - 1) % CHARS.length; showMenuAvatar(); };
 $("char-next").onclick = () => { charId = (charId + 1) % CHARS.length; showMenuAvatar(); };
 $("btn-quick").onclick = () => connect("quick");
-$("btn-create").onclick = () => connect("create");
+$("btn-create").onclick = () => openSetup("create");
 $("btn-join").onclick = () => connect("join");
 $<HTMLInputElement>("code").addEventListener("input", (e) => {
   const el = e.target as HTMLInputElement;
   el.value = el.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
 });
 
-async function connect(mode: "quick" | "create" | "join") {
+// ====================================================================== THIẾT LẬP TRẬN (3/5/7 game, chọn game hoặc random)
+let setupMode: "create" | "edit" = "create";
+let cfgRounds = 5;
+let cfgPlan: string[] = [];
+
+function openSetup(mode: "create" | "edit", rounds = 5, plan: string[] = []) {
+  if (mode === "create") {
+    const name = $<HTMLInputElement>("name").value.trim();
+    if (!name) { setMenuMsg("Hãy nhập tên của bạn trước nhé!"); $("name").focus(); return; }
+  }
+  setupMode = mode;
+  cfgRounds = rounds;
+  cfgPlan = plan.slice(0, rounds);
+  $("setup-title").textContent = mode === "create" ? "Thiết lập trận đấu" : "Đổi thiết lập trận";
+  $("setup-ok").textContent = mode === "create" ? "🎮 Tạo phòng" : "💾 Lưu";
+  $("setup").classList.remove("hidden");
+  document.body.classList.add("setup-open");
+  renderSetup();
+}
+const closeSetup = () => { $("setup").classList.add("hidden"); document.body.classList.remove("setup-open"); };
+
+function renderSetup() {
+  $("round-opts").innerHTML = ROUND_OPTIONS.map(
+    (n) => `<button data-r="${n}" class="${n === cfgRounds ? "on" : ""}">${n} game</button>`
+  ).join("");
+  $("game-grid").innerHTML = GAME_ORDER.map((id) => {
+    const g = GAMES[id];
+    const idx = cfgPlan.indexOf(id);
+    return `<button class="gcard ${idx >= 0 ? "on" : ""}" data-g="${id}">${idx >= 0 ? `<span class="badge">${idx + 1}</span>` : ""}` +
+      `<span class="gi">${g.icon}</span>${g.title}</button>`;
+  }).join("");
+  const left = cfgRounds - cfgPlan.length;
+  $("setup-count").textContent = `(${cfgPlan.length}/${cfgRounds})`;
+  $("setup-note").textContent =
+    left === cfgRounds ? `Chưa chọn game nào: cả ${cfgRounds} game sẽ được random.`
+    : left > 0 ? `Còn ${left} game sẽ được random.`
+    : "Đã chọn đủ — chơi đúng thứ tự bạn chọn.";
+}
+
+$("round-opts").addEventListener("click", (e) => {
+  const b = (e.target as HTMLElement).closest("button");
+  if (!b) return;
+  cfgRounds = Number(b.dataset.r);
+  cfgPlan = cfgPlan.slice(0, cfgRounds);
+  renderSetup();
+});
+$("game-grid").addEventListener("click", (e) => {
+  const b = (e.target as HTMLElement).closest("button");
+  if (!b) return;
+  const id = b.dataset.g!;
+  const i = cfgPlan.indexOf(id);
+  if (i >= 0) cfgPlan.splice(i, 1);
+  else if (cfgPlan.length < cfgRounds) cfgPlan.push(id);
+  else { renderSetup(); $("setup-note").textContent = `Đã đủ ${cfgRounds} game — bỏ bớt một game để chọn game khác.`; return; }
+  renderSetup();
+});
+$("setup-random").onclick = () => {
+  cfgPlan = [...GAME_ORDER].sort(() => Math.random() - 0.5).slice(0, cfgRounds);
+  renderSetup();
+};
+$("setup-clear").onclick = () => { cfgPlan = []; renderSetup(); };
+$("setup-cancel").onclick = closeSetup;
+$("setup-ok").onclick = () => {
+  closeSetup();
+  if (setupMode === "create") connect("create", { rounds: cfgRounds, plan: cfgPlan });
+  else room?.send("setConfig", { rounds: cfgRounds, plan: cfgPlan });
+};
+
+async function connect(mode: "quick" | "create" | "join", config?: { rounds: number; plan: string[] }) {
   const name = $<HTMLInputElement>("name").value.trim().slice(0, 14);
   if (!name) { setMenuMsg("Hãy nhập tên của bạn trước nhé!"); $("name").focus(); return; }
   store.set("pa_name", name);
 
   const opts: any = { name, charId };
+  if (config) { opts.rounds = config.rounds; opts.plan = config.plan; }
   const dbg = new URLSearchParams(location.search).get("games"); // chỉ để test
   if (dbg) opts.games = dbg;
 
@@ -138,7 +218,7 @@ function onJoined(r: Room<any>) {
   roundData = finalData = null;
   $("menu").classList.add("hidden");
   $("top-btns").classList.remove("hidden");
-  hideMenuAvatar();
+  setShowcaseVisible(false);
   world.setMenuMode(false);
 
   r.onMessage("roundResult", (m) => (roundData = m));
@@ -152,7 +232,7 @@ function onJoined(r: Room<any>) {
     for (const a of avatars.values()) world.scene.remove(a.group);
     avatars.clear();
     room = null;
-    for (const id of ["lobby", "hud", "banner", "results", "top-btns", "pause"]) $(id).classList.add("hidden");
+    for (const id of ["lobby", "hud", "banner", "results", "top-btns", "pause", "setup"]) $(id).classList.add("hidden");
     setTouchControlsVisible(false);
     openMenu("Đã rời / mất kết nối với phòng.");
   });
@@ -161,6 +241,8 @@ function onJoined(r: Room<any>) {
 }
 
 // ---- nút trong phòng chờ ----
+let lastPlan = { rounds: 5, plan: [] as string[] };
+$("btn-config").onclick = () => openSetup("edit", lastPlan.rounds, lastPlan.plan);
 $("btn-start").onclick = () => room?.send("start");
 $("btn-addbot").onclick = () => room?.send("addBot");
 $("btn-rmbot").onclick = () => room?.send("removeBot");
@@ -236,12 +318,21 @@ function frame() {
   const time = clock.elapsedTime;
 
   if (!room || !room.state || !room.state.players) {
-    if (menuAvatar) {
-      menuAvatar.group.rotation.y += dt * 0.9;
-      menuAvatar.group.position.y = 1 + Math.sin(time * 2) * 0.05;
-      menuAvatar.legL.rotation.x = Math.sin(time * 4) * 0.3;
-      menuAvatar.legR.rotation.x = -Math.sin(time * 4) * 0.3;
-    }
+    const menuOpen = !$("menu").classList.contains("hidden");
+    const portrait = innerWidth <= 700 && innerHeight > innerWidth;
+    world.setViewShift(menuOpen && innerWidth > 700 ? 190 : 0, menuOpen && portrait ? innerHeight * 0.26 : 0);
+    showcase.forEach((sh, i) => {
+      const g = sh.a.group;
+      g.position.lerp(sh.pos, 0.12);
+      g.scale.setScalar(g.scale.x + (sh.scale - g.scale.x) * 0.12);
+      const sel = sh.a.charId === charId;
+      g.position.y = 1 + Math.abs(Math.sin(time * 2.2 + i)) * (sel ? 0.12 : 0.05);
+      g.rotation.y = sel ? Math.sin(time * 1.1) * 0.45 : -g.position.x * 0.07 + Math.sin(time * 0.9 + i) * 0.12;
+      sh.a.legL.rotation.x = Math.sin(time * 4 + i) * 0.12;
+      sh.a.legR.rotation.x = -Math.sin(time * 4 + i) * 0.12;
+      sh.a.armL.rotation.x = Math.sin(time * 2 + i) * 0.25;
+      sh.a.armR.rotation.x = -Math.sin(time * 2 + i) * 0.25;
+    });
     world.render();
     return;
   }
@@ -355,15 +446,32 @@ function updateLobby(s: any, me: any) {
   });
   setHtml("player-list", rows.join(""));
 
+  // kế hoạch trận: các game đã chọn + ô random
+  const plan: string[] = [];
+  s.plan.forEach((g: string) => plan.push(g));
+  const rounds: number = s.planRounds;
+  const chips: string[] = [];
+  for (let i = 0; i < rounds; i++) {
+    const g = plan[i] ? GAMES[plan[i]] : null;
+    chips.push(g ? `<span class="chip" title="${g.title}">${i + 1}. ${g.icon}</span>` : `<span class="chip rand" title="Random">${i + 1}. 🎲</span>`);
+  }
+  setText("plan-title", `Trận đấu: ${rounds} game`);
+  setHtml("plan-chips", chips.join(""));
+  lastPlan = { rounds, plan };
+  $("btn-config").classList.toggle("hidden", !isHost);
+
   const n = s.players.size;
   $("btn-start").classList.toggle("hidden", !isHost);
-  $("btn-addbot").classList.toggle("hidden", !isHost);
-  $("btn-rmbot").classList.toggle("hidden", !isHost);
-  setText("btn-start", n < 2 ? "▶ Chơi (thêm bot)" : `▶ Bắt đầu (${n} người)`);
+  // ai cũng thêm/bớt bot được
+  let bots = 0;
+  s.players.forEach((p: any) => { if (p.isBot) bots++; });
+  ($("btn-addbot") as HTMLButtonElement).disabled = n >= 10;
+  ($("btn-rmbot") as HTMLButtonElement).disabled = bots === 0;
+  setText("btn-start", n < 2 ? "▶ Chơi (tự thêm 1 bot)" : `▶ Bắt đầu (${n} người)`);
   setText("lobby-hint",
     isHost
-      ? "Bạn là chủ phòng. Chạy quanh phòng chờ cho vui, bấm Bắt đầu khi sẵn sàng. Tối đa 10 người."
-      : "Đang chờ chủ phòng 👑 bắt đầu…");
+      ? "Bạn là chủ phòng. Bấm Bắt đầu khi sẵn sàng. Ai cũng thêm/bớt 🤖 bot được. Tối đa 10 người."
+      : "Đang chờ chủ phòng 👑 bắt đầu… (bạn vẫn thêm/bớt 🤖 bot được)");
 }
 
 function updateBoard(s: any) {

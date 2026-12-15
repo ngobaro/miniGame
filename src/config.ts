@@ -5,6 +5,8 @@ export const CHARS = [
   { id: 3, kind: "frog",   name: "Ếch",   emoji: "🐸" },
   { id: 4, kind: "panda",  name: "Panda", emoji: "🐼" },
   { id: 5, kind: "pig",    name: "Heo",   emoji: "🐷" },
+  { id: 6, kind: "owl",    name: "Cú",    emoji: "🦉" },
+  { id: 7, kind: "cactus", name: "Xương rồng", emoji: "🌵" },
 ] as const;
 
 /** Màu của từng người chơi (vòng dưới chân, ô sơn sàn, bảng điểm) */
@@ -46,3 +48,7 @@ export const POINTS_TEXT = "Điểm vòng: 🥇10 🥈7 🥉5 …";
 export const TILE_COLORS = [0x000000, 0xff4d4d, 0x4da6ff, 0x4dd964, 0xffd633, 0xb366ff, 0xff944d];
 export const TILE_COLOR_NAMES = ["", "ĐỎ", "XANH DƯƠNG", "XANH LÁ", "VÀNG", "TÍM", "CAM"];
 export const tileCss = (v: number) => "#" + TILE_COLORS[v % 7].toString(16).padStart(6, "0");
+
+/** Thứ tự hiển thị các game trong màn hình thiết lập trận */
+export const GAME_ORDER = ["bomb", "race", "mushroom", "paint", "tiles", "basket", "hill", "meteor", "tag", "colors", "sweeper"];
+export const ROUND_OPTIONS = [3, 5, 7];
